@@ -1,6 +1,6 @@
 ### WiFi
 
-**WiFi-Schnittstelle** (Seite *Netzwerk > Allgemein*): Nur bei Geräten mit WiFi-Schnittstelle auf *Ja* stellen; dann erscheint die Seite *WiFi*. Bei Geräten ohne WiFi-Schnittstelle bleibt die Einstellung auf *Nein*, die WiFi-Einstellungen hätten dort keine Wirkung.
+**WiFi-Schnittstelle** (Seite *Netzwerk > Allgemein*): Nur bei Geräten mit WiFi-Schnittstelle auf *Ja* stellen; dann erscheint die Seite *WiFi*. Bei Geräten ohne WiFi-Schnittstelle bleibt die Einstellung auf *Nein*, die WiFi-Einstellungen hätten dort keine Wirkung. Applikationen mit Gerätetyp-Auswahl können sie festlegen (z. B. NeoPixel: bei Geräten mit WiFi fest auf *Ja*).
 
 **WiFi-Betriebsart: zwei Einsatzfälle**
 
