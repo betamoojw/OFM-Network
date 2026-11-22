@@ -742,6 +742,7 @@ namespace OpenKNX
             bool _wifiJoinPending = false; // left, finishWifiJoinCycle() joins once the leave settled and no scan runs
             uint32_t _wifiLeftAt = 0;      // start of the pending join cycle (its leave)
             uint32_t _wifiFailedSince = 0; // first tick with a failure driver state, 0 = none
+            uint8_t _wifiNonetRetries = 0; // short rejoins after "network not found" in this outage
             void startWifiJoinCycle();
             void finishWifiJoinCycle();
 #endif

@@ -60,6 +60,8 @@ static constexpr uint8_t WIFI_AP_FALLBACK_CHANNEL = 1; // own AP when the channe
 static constexpr uint32_t WIFI_REJOIN_MS = 30000;        // RP2040: rejoin interval (from the join request or the last link) while the driver joins
 static constexpr uint32_t WIFI_REJOIN_FAILED_MS = 10000; // RP2040: the same once the driver state reports a failure
 static constexpr uint32_t WIFI_FAILED_HOLD_MS = 3000;    // RP2040: a failure state counts after this long (BADAUTH can pass, the driver's disassoc follows)
+static constexpr uint32_t WIFI_REJOIN_NONET_MS = 2000;   // RP2040: rejoin interval after "network not found", for the first WIFI_NONET_FAST_MAX
+static constexpr uint8_t WIFI_NONET_FAST_MAX = 3;        // RP2040: short NONET rejoins per outage, then WIFI_REJOIN_FAILED_MS
 static constexpr uint32_t WIFI_LEAVE_SETTLE_MS = 500;    // RP2040: least time between leave and join, for the leave's driver events
 static constexpr uint32_t WIFI_JOIN_DROP_MS = 10000;     // RP2040: a pending join is dropped when the link stays up this long after the leave
 static constexpr uint32_t WIFI_RETRY_MS = 120000;        // RP2040: begin() when the interface is gone; ESP32: join
@@ -692,6 +694,9 @@ namespace OpenKNX
         {
             stopWifiAp();
             onLinkLost();
+#ifdef ARDUINO_ARCH_RP2040
+            _wifiNonetRetries = 0; // back from the AP: a new attempt
+#endif
             beginWifiClient();
         }
 
@@ -805,8 +810,9 @@ namespace OpenKNX
         /**
          * @brief Client mode, from the 500 ms link tick: caches RSSI/channel/security/AP, keeps the RSSI history and,
          *        rejoins while there is no link. RP2040: startWifiJoinCycle() while the interface exists, 30 s after the
-         *        join request or the last link, 10 s once the driver state held a failure for 3 s; every 2 min while the
-         *        interface is gone. ESP32: every 2 min on top of the driver's own reconnect.
+         *        join request or the last link, 10 s once the driver state held a failure for 3 s, 2 s for the first 3
+         *        "network not found" per outage; every 2 min while the interface is gone. ESP32: every 2 min on top of
+         *        the driver's own reconnect.
          */
         void Module::loopWifiClient(bool up)
         {
@@ -850,6 +856,7 @@ namespace OpenKNX
                 _wifiRejoinLogged = false;
 #ifdef ARDUINO_ARCH_RP2040
                 _wifiFailedSince = 0;
+                _wifiNonetRetries = 0;
                 // the leave did not take the link down: during a gateway silence the join runs anyway (a stuck link
                 // may not report the leave), otherwise it is dropped instead of running on a later loss
                 if (_wifiJoinPending && now - _wifiLeftAt > WIFI_JOIN_DROP_MS && !(_gwRestarts && _wifiScanRunning))
@@ -878,15 +885,19 @@ namespace OpenKNX
                 // The driver state decides, not the link flag alone (a failed join can leave it as it was); a failure
                 // (NONET/FAIL/BADAUTH, or DOWN after a lost link or a failed internal rejoin) held for WIFI_FAILED_HOLD_MS
                 // gets the shorter interval.
-                const bool joining = cyw43_wifi_link_status(&cyw43_state, CYW43_ITF_STA) == CYW43_LINK_JOIN;
+                const int linkStatus = cyw43_wifi_link_status(&cyw43_state, CYW43_ITF_STA);
+                const bool joining = linkStatus == CYW43_LINK_JOIN;
                 if (joining)
                     _wifiFailedSince = 0;
                 else if (_wifiFailedSince == 0)
                     _wifiFailedSince = now | 1; // 0 means none
                 if (joining && netif_is_link_up(sta)) return;
+                // NONET is final in the driver (no internal retry): the first few get a short interval
+                const bool nonetFast = linkStatus == CYW43_LINK_NONET && _wifiNonetRetries < WIFI_NONET_FAST_MAX;
                 const bool failed = _wifiFailedSince != 0 && now - _wifiFailedSince >= WIFI_FAILED_HOLD_MS;
-                if (now - _wifiRetryAt < (failed ? WIFI_REJOIN_FAILED_MS : WIFI_REJOIN_MS)) return;
-                if (!_wifiRejoinLogged) logInfoP("WiFi: no link, rejoin \"%s\"", _wifiSSID);
+                if (now - _wifiRetryAt < (nonetFast ? WIFI_REJOIN_NONET_MS : failed ? WIFI_REJOIN_FAILED_MS : WIFI_REJOIN_MS)) return;
+                if (nonetFast) _wifiNonetRetries++;
+                if (!_wifiRejoinLogged || nonetFast) logInfoP("WiFi: no link%s, rejoin \"%s\"", nonetFast ? " (network not found)" : "", _wifiSSID);
                 _wifiRejoinLogged = true;
                 startWifiJoinCycle();
                 return;
@@ -1108,6 +1119,7 @@ namespace OpenKNX
 #endif
 #ifdef ARDUINO_ARCH_RP2040
             logInfoP("WiFi: rejoining \"%s\"", _wifiSSID);
+            _wifiNonetRetries = 0; // a new attempt by hand
             startWifiJoinCycle();
 #else
             _wifiRetryAt = millis();
