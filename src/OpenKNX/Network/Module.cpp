@@ -43,6 +43,7 @@
 #endif
 #if defined(ARDUINO_ARCH_RP2040) && defined(KNX_IP_WIFI)
     #include <EEPROM.h>
+    #include <cyw43.h> // cyw43_wifi_leave() before a restart
 extern "C" uint8_t _EEPROM_start[]; // linker: the sector the core EEPROM emulation writes
 #endif
 #ifdef KNX_IP_WIFI
@@ -1071,6 +1072,35 @@ namespace OpenKNX
 #endif
 
 #if defined(ARDUINO_ARCH_RP2040) && defined(KNX_IP_WIFI)
+        /**
+         * @brief Software restart (Common::processBeforeRestart()): leaves the client network, waiting up to WIFI_RESTART_LEAVE_MS
+         *        for the link to drop. Without it the first join after the restart timed out in the 4-way handshake (LANCOM AP).
+         *        Modules added before Network send their last frames first: WIFI_RESTART_SEND_MS lets them out.
+         */
+        void Module::processBeforeRestart()
+        {
+            static constexpr uint32_t WIFI_RESTART_SEND_MS = 20;
+            static constexpr uint32_t WIFI_RESTART_LEAVE_MS = 100;
+            const struct netif *sta = __getCYW43Netif();
+            if (sta == nullptr || !netif_is_up(sta)) return; // no client interface (setup AP, own AP)
+            // link flag up = keyed; JOIN without it = associated or joining, the AP may hold a session as well
+            const bool keyed = netif_is_link_up(sta);
+            if (!keyed && cyw43_wifi_link_status(&cyw43_state, CYW43_ITF_STA) != CYW43_LINK_JOIN) return;
+            delay(WIFI_RESTART_SEND_MS);
+            const int rc = cyw43_wifi_leave(&cyw43_state, CYW43_ITF_STA);
+            const uint32_t start = millis();
+            while (netif_is_link_up(sta) && millis() - start < WIFI_RESTART_LEAVE_MS)
+                delay(1);
+            if (rc != 0)
+                logInfoP("WiFi: leave before the restart failed, rc %d", rc);
+            else if (!keyed)
+                logInfoP("WiFi: leave before the restart sent while joining");
+            else if (netif_is_link_up(sta))
+                logInfoP("WiFi: leave before the restart sent, link still up after %lu ms", (unsigned long)(millis() - start));
+            else
+                logInfoP("WiFi: left \"%s\" before the restart (%lu ms)", _wifiSSID, (unsigned long)(millis() - start));
+        }
+
         /**
          * @brief Requests the client join; WPA2 returns without waiting for the result, an open network once the join has one.
          *        The core sets the link flag before association and reports a WPA2 join as done once requested.

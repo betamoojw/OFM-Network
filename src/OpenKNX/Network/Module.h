@@ -173,6 +173,9 @@ namespace OpenKNX
 
             void savePower() override;
             bool restorePower() override;
+#if defined(ARDUINO_ARCH_RP2040) && defined(KNX_IP_WIFI)
+            void processBeforeRestart() override; // leaves the client network: the join after the restart gets its key exchange
+#endif
             void showInformations() override;
             bool processCommand(const std::string cmd, bool debugKo);
             void showHelp() override;
