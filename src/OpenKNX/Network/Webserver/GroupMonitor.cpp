@@ -142,6 +142,10 @@ namespace OpenKNX
         void GroupMonitor::onFrame(TPUart::Frame& frame)
         {
             if (!frame.isFrame()) return;
+#ifdef TP_FRAME_FLAG_TRUNCATED
+            // A cut-short telegram holds fewer octets than its length octet announces; the decoder reads size().
+            if (frame.isTruncated() || frame.isRaw()) return;
+#endif
             if (!openknxNetwork.webserver.ui.hasClients()) return;
 
             // Throttle here rather than fill the ring: after a slow tick the TP-UART

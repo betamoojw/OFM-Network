@@ -2030,6 +2030,10 @@ namespace OpenKNX
         {
             // connected() first: while MQTT is down, decoding would be thrown away.
             if (!frame.isFrame() || !mqtt.connected()) return;
+#ifdef TP_FRAME_FLAG_TRUNCATED
+            // A cut-short telegram holds fewer octets than its length octet announces; the decoder reads size().
+            if (frame.isTruncated() || frame.isRaw()) return;
+#endif
 
             _telegramJson.reset();
             buildTelegramJson(frame, _telegramJson);
