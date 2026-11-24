@@ -2,6 +2,8 @@
 
 ## ec/v0.9.0-beta.4: not released
 
+* Fix (group monitor, MQTT): a cut-short telegram or a raw carrier (a poll telegram) is neither shown nor published; it holds fewer octets than its length octet announces, and both read `size()`. Only with a TPUart that flags them (`TP_FRAME_FLAG_TRUNCATED`)
+
 * Change (LAN-Speed widget): the title reads "LAN traffic"; it read "Network" like the Network widget
 * Change (display): the widgets draw with the shared helpers of OFM-DeviceDisplay (`OpenKNX::Ui`), which this version needs
 * Change (LAN-Speed widget): the module samples the rates once a second whether the widget is shown or not, so the graph holds its 126 s in the rotation
