@@ -10,7 +10,7 @@
 #ifdef ARDUINO_ARCH_RP2040
 #include <lwip_wrap.h> // LWIPMutex: makes the ethernet IRQ defer
 #endif
-#include "buildtime.h"
+#include "OpenKNX/BuildTime.hpp"
 #include "webassets.h" // generiert von OGM-Common/scripts/pio/prepare.py aus web/assets/
 #include <algorithm>
 #include <cstdlib>
@@ -100,7 +100,7 @@ namespace OpenKNX
             // [A-Za-z0-9-], so this guards a hand-edited knxprod, not a live hole.
             const char *host = openknxNetwork.hostName();
             const std::string title = htmlEscape(host[0] != '\0' ? host : "OpenKNX");
-            const std::string buster = "?v=" + std::to_string(BUILD_TIMESTAMP);
+            const std::string buster = "?v=" + std::to_string(OpenKNX::BuildTime::timestamp);
 
             std::string html =
                 "<!DOCTYPE html><html lang='de'><head>"
@@ -431,7 +431,7 @@ namespace OpenKNX
                 page.row(openknx.modules.list[i]->name().c_str(), openknx.modules.list[i]->version().c_str());
             }
             page.raw("<tr><td colspan='2' style='padding-top:1em'></td></tr>");
-            page.row("Buildtime", BUILD_DATETIME);
+            page.row("Buildtime", OpenKNX::BuildTime::dateTime);
             page.close();
 
             if (page.full) logWarning("Webserver", "overview cut at %u B", (unsigned)text.size());

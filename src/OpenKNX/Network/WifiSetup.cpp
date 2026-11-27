@@ -24,7 +24,7 @@ static constexpr uint32_t WIFI_SCAN_MAX_MS = 15000; // a scan without an end eve
 
 #ifdef OPENKNX_WIFI_AP
 #include "OpenKNX/Network/Webserver/Webserver.h"
-#include "buildtime.h"
+#include "OpenKNX/BuildTime.hpp"
 #include "webassets.h"
 #include <DNSServer.h>
 #if __has_include("qrcodegen.h")
@@ -1371,7 +1371,7 @@ namespace OpenKNX
             // The page is built by wifi.js from /wifi/status; the open setup AP gets it alone, without the menu
             webserver.addRoute(WEB_GET, "/wifi", [this](WebRequest &, WebResponse &res) {
                 char v[16];
-                snprintf(v, sizeof(v), "?v=%lu", (unsigned long)BUILD_TIMESTAMP);
+                snprintf(v, sizeof(v), "?v=%lu", (unsigned long)OpenKNX::BuildTime::timestamp);
                 res.setContentType("text/html");
                 std::string html;
                 if (_wifiApActive && !_wifiOwnAp)
