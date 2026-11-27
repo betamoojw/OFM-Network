@@ -30,17 +30,7 @@
 #define OPENKNX_WEBSERVER_RX_CAP 1024
 #endif
 static_assert(OPENKNX_WEBSERVER_RX_CAP >= 512 && OPENKNX_WEBSERVER_RX_CAP <= 65535, "rxBuf also holds the per-request part of the page head (Webserver.cpp LAYOUT_TAIL)");
-// Below this free heap, or without a free block of OPENKNX_WEBSERVER_MIN_BLOCK, a request gets a fixed 503 without any
-// allocation: built with -fno-exceptions, a failed new ends in abort() and the watchdog restarts the device (measured:
-// new failed at 6936 B free with a stalled MQTT broker and Notify receiver; under full load without a stall 12.9 KB stay free).
-#ifndef OPENKNX_WEBSERVER_MIN_BLOCK
-#define OPENKNX_WEBSERVER_MIN_BLOCK 4096
-#endif
-// Freed by the new handler when operator new finds nothing, so that allocation succeeds instead of abort(); the web
-// answers 503 until the loop has taken it again.
-#ifndef OPENKNX_WEBSERVER_RESERVE
-#define OPENKNX_WEBSERVER_RESERVE 2048
-#endif
+// OPENKNX_WEBSERVER_MIN_HEAP, _MIN_BLOCK and _RESERVE: see Webserver.h, shared with ESP32.
 
 #ifndef MEM_CRUMB // OGM-Common without the memory diagnostics
     #define MEM_CRUMB(STEP)

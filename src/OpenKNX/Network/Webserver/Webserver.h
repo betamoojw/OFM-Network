@@ -1,8 +1,16 @@
 #pragma once
 
-// RP2040: below this free heap, or without a free block of OPENKNX_WEBSERVER_MIN_BLOCK, a request gets a fixed 503
+// Below this free heap, or without a free block of OPENKNX_WEBSERVER_MIN_BLOCK, a request gets a fixed 503 without C++ new.
+// A failed new aborts on RP2040 (-fno-exceptions); on ESP32 (exception emergency pool 0) an empty heap cannot throw bad_alloc.
 #ifndef OPENKNX_WEBSERVER_MIN_HEAP
 #define OPENKNX_WEBSERVER_MIN_HEAP 8192
+#endif
+#ifndef OPENKNX_WEBSERVER_MIN_BLOCK
+#define OPENKNX_WEBSERVER_MIN_BLOCK 4096
+#endif
+// Freed by the new handler when operator new finds nothing, so the allocation can retry; 503 until the loop takes it again.
+#ifndef OPENKNX_WEBSERVER_RESERVE
+#define OPENKNX_WEBSERVER_RESERVE 2048
 #endif
 
 #ifdef OPENKNX_WEBSERVER
@@ -204,7 +212,7 @@ namespace OpenKNX
             void start();
             void loop();
             void loopPlatform(); // Empfang und Transport der jeweiligen Plattform
-            /** @brief RP2040: the heap is below OPENKNX_WEBSERVER_MIN_HEAP; requests get a fixed 503, connects and status wait. */
+            /** @brief The heap is below OPENKNX_WEBSERVER_MIN_HEAP, no block of _MIN_BLOCK, or the reserve is used; requests get a fixed 503, connects and status wait. */
             static bool heapShort();
             bool isRunning();
             // Reiht ein statt sofort zu senden -- der Drain in loop() gibt die Records an

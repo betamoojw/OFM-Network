@@ -6,7 +6,9 @@
 #include "OpenKNX/Network/Webserver/Webserver.h"
 #include <algorithm>
 #include <arpa/inet.h>
+#include <atomic>
 #include <cstdint>
+#include <esp_heap_caps.h>
 #include <esp_http_server.h>
 #include <memory>
 #include <new> // std::bad_alloc
@@ -103,16 +105,20 @@ namespace OpenKNX
                     hdr[hLen++] = (uint8_t)((len >> (8 * i)) & 0xFF);
             }
 
-            // One combined buffer → single send() call → atomically complete or not sent.
-            std::vector<uint8_t> frame(hLen + len);
-            memcpy(frame.data(), hdr, hLen);
-            if (len > 0) memcpy(frame.data() + hLen, data, len);
+            // One combined buffer -> one send() (a partial write ends the session, as before). malloc, not new: on a full
+            // heap operator new threw from the loop (uncaught -> abort); NULL here means "try again on a later pass".
+            const size_t total = (size_t)hLen + len;
+            uint8_t* frame = (uint8_t*)malloc(total);
+            if (!frame) return WsSendResult::WouldBlock;
+            memcpy(frame, hdr, hLen);
+            if (len > 0) memcpy(frame + hLen, data, len);
 
-            int r = wsRawSend(fd, frame.data(), frame.size());
+            const int r = wsRawSend(fd, frame, total);
+            const int err = errno;
+            free(frame);
             if (r < 0)
-                return (errno == EAGAIN || errno == EWOULDBLOCK) ? WsSendResult::WouldBlock
-                                                                 : WsSendResult::Failed;
-            if (r != (int)frame.size()) return WsSendResult::Failed; // Teil-Write
+                return (err == EAGAIN || err == EWOULDBLOCK) ? WsSendResult::WouldBlock : WsSendResult::Failed;
+            if (r != (int)total) return WsSendResult::Failed; // partial write
             return WsSendResult::Ok;
         }
 
@@ -242,7 +248,85 @@ namespace OpenKNX
             return close;
         }
 
-        bool Webserver::heapShort() { return false; } // a failed allocation throws bad_alloc here and answers 503
+        // ── Heap reserve and guard ───────────────────────────────────────────
+        // The exception emergency pool is 0 here: on an empty heap bad_alloc cannot be thrown and the device restarts.
+        // The heap operator new uses: internal RAM without PSRAM (REG1), internal plus PSRAM where present (S3, P4).
+        static constexpr uint32_t kHeapCaps = MALLOC_CAP_8BIT;
+
+        static std::atomic<void*> g_reserve{nullptr};
+        static std::atomic<bool> g_reserveUsed{false};
+        static std::new_handler g_prevNewHandler = nullptr;
+        static uint32_t g_reserveCheck = 0; // loop task only
+
+        /** @brief operator new found nothing (any task): release the reserve and let it retry; without one, what the previous handler does. */
+        static void reserveNewHandler()
+        {
+            void* r = g_reserve.exchange(nullptr, std::memory_order_acq_rel);
+            if (r)
+            {
+                g_reserveUsed.store(true, std::memory_order_relaxed); // a retake between exchange and this store logs the use one retake later
+                free(r);
+                return;
+            }
+            if (g_prevNewHandler)
+            {
+                g_prevNewHandler();
+                return;
+            }
+#ifdef __cpp_exceptions
+            throw std::bad_alloc();
+#else
+            abort();
+#endif
+        }
+
+        /** @brief Takes the reserve once and installs the handler in front of the one already set (MemDiag in diagnostic builds). */
+        static void reserveSetup()
+        {
+            static bool installed = false;
+            if (installed) return;
+            installed = true;
+            g_reserve.store(heap_caps_malloc(OPENKNX_WEBSERVER_RESERVE, kHeapCaps), std::memory_order_release);
+            g_prevNewHandler = std::set_new_handler(reserveNewHandler);
+        }
+
+        /** @brief Loop only: takes the reserve again once the heap has room for it above OPENKNX_WEBSERVER_MIN_HEAP. */
+        static void reserveRetake()
+        {
+            if (g_reserve.load(std::memory_order_acquire)) return;
+            const uint32_t now = millis();
+            if (now - g_reserveCheck < 100) return;
+            g_reserveCheck = now;
+            if (heap_caps_get_free_size(kHeapCaps) < OPENKNX_WEBSERVER_MIN_HEAP + OPENKNX_WEBSERVER_RESERVE) return;
+            void* r = heap_caps_malloc(OPENKNX_WEBSERVER_RESERVE, kHeapCaps);
+            if (!r) return;
+            void* none = nullptr;
+            if (!g_reserve.compare_exchange_strong(none, r, std::memory_order_acq_rel, std::memory_order_acquire))
+            {
+                free(r);
+                return;
+            }
+            if (g_reserveUsed.exchange(false, std::memory_order_relaxed))
+                logWarning("Webserver", "a failed allocation used the heap reserve; reserve taken again");
+        }
+
+        bool Webserver::heapShort()
+        {
+            if (!g_reserve.load(std::memory_order_acquire)) return true; // used, or not taken yet
+            if (heap_caps_get_free_size(kHeapCaps) < OPENKNX_WEBSERVER_MIN_HEAP) return true; // a counter: read every time
+            // The largest block walks the heap under its lock: that answer is kept 100 ms (httpd task and loop task ask)
+            static std::atomic<uint32_t> at{0};
+            static std::atomic<bool> valid{false};
+            static std::atomic<bool> blockShort{false};
+            const uint32_t now = millis();
+            if (valid.load(std::memory_order_acquire) && now - at.load(std::memory_order_relaxed) < 100)
+                return blockShort.load(std::memory_order_relaxed);
+            const bool s = heap_caps_get_largest_free_block(kHeapCaps) < OPENKNX_WEBSERVER_MIN_BLOCK;
+            blockShort.store(s, std::memory_order_relaxed);
+            at.store(now, std::memory_order_relaxed);
+            valid.store(true, std::memory_order_release);
+            return s;
+        }
 
         // ── WebSocket upgrade ───────────────────────────────────────────────
 
@@ -345,6 +429,26 @@ namespace OpenKNX
         // Nothing has been sent at those points: doWsUpgrade() allocates before its 101 and catches after it.
         static esp_err_t platformHttpHandler(httpd_req_t* req)
         {
+            if (Webserver::heapShort()) // a fixed answer without C++ new (httpd and lwIP take small C blocks); a WebSocket upgrade gets it too, the page reconnects
+            {
+#ifdef OPENKNX_MEM_STAT
+                OpenKNX::Stat::memDiag.webRefused();
+#endif
+                httpd_resp_set_status(req, "503 Service Unavailable");
+                httpd_resp_set_hdr(req, "Retry-After", "2");
+                httpd_resp_set_hdr(req, "Connection", "close");
+                httpd_resp_send(req, nullptr, 0);
+                // Read the body away into a stack buffer: closing with it unread sends a RST that drops the 503
+                char sink[64];
+                if (req->content_len <= OPENKNX_WEBSERVER_MAX_BODY)
+                    for (size_t left = req->content_len; left > 0;)
+                    {
+                        const int r = httpd_req_recv(req, sink, left < sizeof(sink) ? left : sizeof(sink));
+                        if (r <= 0) break;
+                        left -= (size_t)r;
+                    }
+                return ESP_FAIL; // httpd closes now: the 503, then FIN (a body over MAX_BODY stays unread: RST)
+            }
             try
             {
                 return platformHttpHandlerBody(req);
@@ -586,6 +690,7 @@ namespace OpenKNX
             if (_wsLock == nullptr) _wsLock = xSemaphoreCreateRecursiveMutex();
             if (g_wsTxMutex == nullptr) g_wsTxMutex = xSemaphoreCreateMutex();
             if (_loopDone == nullptr) _loopDone = xSemaphoreCreateBinary(); // created empty; without it addLoopRoute() answers 503
+            reserveSetup();
 
             // WS-Sockets werden per Async-Handler aus httpd gelöst und aus
             // Webserver::loop() bedient — kein Task pro Verbindung
@@ -633,19 +738,21 @@ namespace OpenKNX
         void Webserver::loopPlatform()
         {
             if (!_server) return;
+            reserveRetake();
 
-            // Nur diese Schleife löscht Sessions, der Snapshot bleibt also gültig
-            std::vector<WsSession*> sessions;
-            try
+            // Only this loop erases sessions, so the snapshot stays valid. On the stack: a heap copy each pass threw on an
+            // empty heap. Each session holds an httpd socket, so there are never more than WS_MAX_CLIENTS.
+            WsSession* sessions[WS_MAX_CLIENTS];
+            size_t count = 0;
             {
                 WsStateGuard guard(this);
-                sessions = g_wsSessions;
+                count = std::min(g_wsSessions.size(), (size_t)WS_MAX_CLIENTS);
+                for (size_t i = 0; i < count; i++) sessions[i] = g_wsSessions[i];
             }
-            catch (const std::bad_alloc&)
-            {
-                return; // no snapshot this tick: the sessions are served on the next one
-            }
-            if (sessions.empty()) return;
+            if (count == 0) return;
+            // Without the reserve a bad_alloc from rx.insert or the frame parser has no memory to be thrown: data waits in
+            // the socket until the loop has the reserve again (only then, so pings of open pages stay answered)
+            const bool heapLow = g_reserve.load(std::memory_order_acquire) == nullptr;
 
             // Hand the socket back to httpd, then clear the registry. httpd does not close it here: it closes it when the
             // client closes or sends again, on a socket error, or when lru_purge_enable frees it for a new connection.
@@ -668,8 +775,9 @@ namespace OpenKNX
             };
 
             uint8_t tmp[512];
-            for (WsSession* sess : sessions)
+            for (size_t si = 0; si < count; si++)
             {
+                WsSession* sess = sessions[si];
                 // Check before receiving: dropClient() already reported onConnect(false),
                 // so parsing on would run a buffered command for a torn-down client.
                 if (sess->markedDead)
@@ -677,6 +785,7 @@ namespace OpenKNX
                     reap(sess);
                     continue;
                 }
+                if (heapLow) continue;
 
                 bool dead = false;
 
