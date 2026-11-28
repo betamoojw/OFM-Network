@@ -176,6 +176,7 @@
         } else {
             var on = m == 'client';
             s.innerHTML = on ? bar('', 'Verbunden', [['Netzname', esc(st.ssid)], ['Signal', bars(st.rssi) + LV[lvl(st.rssi)]], ['Kanal', st.ch]])
+                : st.mode == 'off' ? bar('w', 'WLAN ausgeschaltet', [['Netzname', esc(st.ssid)], ['', 'per Taste, Konsole oder Men\u00fc; ein Neustart schaltet es ein']])
                 : st.ssid ? bar('w', 'Keine Verbindung', [['Netzname', esc(st.ssid)], ['', 'neuer Versuch l\u00e4uft']]) : bar('w', 'Keine Zugangsdaten', []);
             t.innerHTML = row('Netzname', esc(st.ssid)) + (on ? row('Signal', bars(st.rssi) + LV[lvl(st.rssi)] + ' (' + dbm(st.rssi) + ')') +
                 row('Kanal', st.ch + (st.ch > 14 ? ' (5 GHz)' : ' (2,4 GHz)')) + row('Sicherheit', SEC[st.sec] || '\u2013') +
@@ -201,7 +202,7 @@
     }
     function render() {
         if (saved) { if (view != 'done') { view = 'done'; done() } return }
-        var v = st.mode == 'offline' ? 'client' : st.mode; // same page, only the values differ
+        var v = st.mode == 'offline' || st.mode == 'off' ? 'client' : st.mode; // same page, only the values differ
         if (view != v) { view = v; skeleton() }
         update();
     }

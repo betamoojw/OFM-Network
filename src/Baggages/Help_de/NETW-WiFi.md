@@ -29,12 +29,23 @@ Auf der Seite *LEDs*, Abschnitt *Info LEDs*, lässt sich einer Info-LED die Funk
 - **blau, pulsiert:** Einrichtungs-WiFi offen
 - **blau, blinkt schnell:** Prog-Modus ohne Netz: Einrichtungs-WiFi startet in 5 Sekunden
 - **türkis:** eigenes WiFi aktiv
+- **weiß, ein Blitz alle 3 Sekunden:** WiFi per Taste ausgeschaltet
 
-Eine einfarbige LED zeigt nur das Muster: an, blinkt oder pulsiert; „keine Zugangsdaten“ bleibt dunkel. Eine nicht dimmbare LED leuchtet statt zu pulsieren.
+Eine einfarbige LED zeigt nur das Muster: an, blinkt, ein Blitz alle 3 Sekunden bei „per Taste aus“; „keine Zugangsdaten“ bleibt dunkel. Statt zu pulsieren blitzt sie beim offenen Einrichtungs-WiFi alle 3 Sekunden zweimal.
+
+**Tasten**
+
+Auf der Seite *Funktionstasten* stehen zur Auswahl:
+
+- **WLAN aus/ein umschalten**: Das Gerät verlässt das WiFi und versucht es nicht wieder, bis zum nächsten Druck, bis *Netzwerk neu starten* oder das Einrichtungs-WiFi geöffnet wird, oder bis zum Neustart. Ohne WiFi sind Tunnel, Webseite und Benachrichtigungen nicht erreichbar. Läuft ein eigenes WiFi oder das Einrichtungs-WiFi, oder fehlen die Zugangsdaten, geschieht nichts.
+- **Netzwerk neu starten**: startet die Netzwerkverbindung neu, wie der Befehl `net reset`.
+- **WLAN-Setup öffnen** (Prog-Taste halten): öffnet das Einrichtungs-WiFi, auch bei bestehender Verbindung; die Verbindung endet dabei. Nur, wenn das Einrichtungs-WiFi nicht abgeschaltet ist.
+
+Am Display lässt sich *WiFi off/on* einer Aktionstaste zuordnen (Menü *Home keys*); *Net restart* gibt es dort schon.
 
 Geräte mit Raspberry Pi Pico W als Funkmodul: Die LED auf dem Modul zeigt fest den WiFi-Zustand, unabhängig von den Info-LEDs. Sie leuchtet bei bestehender Verbindung und bei aktivem eigenen WiFi oder Einrichtungs-WiFi, blinkt beim Verbindungsaufbau und während der Netzsuche und ist aus, wenn keine Zugangsdaten eingetragen sind und kein Access Point läuft oder wenn das eigene WiFi mangels Passwort nicht startet.
 
-Die Funktion *Netzwerkstatus* zeigt weiter den Netzwerkzustand insgesamt: grün verbunden (flackert bei Verkehr), gelb ohne Adresse (einfarbig: blinkt), rot ohne Netz (einfarbig: dunkel); dazu das Einrichtungs-WiFi ebenfalls blau.
+Die Funktion *Netzwerkstatus* zeigt weiter den Netzwerkzustand insgesamt: grün verbunden (flackert bei Verkehr), gelb ohne Adresse (einfarbig: blinkt), rot ohne Netz (einfarbig: dunkel); dazu das Einrichtungs-WiFi ebenfalls blau (einfarbig: zwei Blitze alle 3 Sekunden) und WiFi per Taste aus mit einem weißen Blitz alle 3 Sekunden.
 
 **Online-Funktionen**
 

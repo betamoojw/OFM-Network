@@ -8,6 +8,10 @@
 #ifndef OPENKNX_LEDFUNC_KNXIP_STATE
 #define OPENKNX_LEDFUNC_KNXIP_STATE 11
 #endif
+// Function button ids (ETS type SBtnFunc, OFM-Network 10-19): WiFi off/on and setup AP from NetworkWifi.share.xml, restart from Network.share.xml
+#define OPENKNX_BTNFUNC_WIFI_TOGGLE 10
+#define OPENKNX_BTNFUNC_NET_RESTART 11
+#define OPENKNX_BTNFUNC_WIFI_SETUP 12 // needs the Prog button
 // WiFi-Status LED function id (value 12, entry from NetworkWifi.share.xml)
 #ifndef OPENKNX_LEDFUNC_WIFI_STATE
 #define OPENKNX_LEDFUNC_WIFI_STATE 12
@@ -252,7 +256,8 @@ namespace OpenKNX
                 Offline, // client configured, no connection
                 Client,
                 SetupAp,
-                OwnAp
+                OwnAp,
+                Off // client switched off (toggleWifi(): key, console, menu) until switched on, net reset, setup AP or restart
             };
             /**
              * @brief WiFi state for the display: values cached by the loop, no radio access.
@@ -267,6 +272,14 @@ namespace OpenKNX
                 uint8_t clients;  // AP only
             };
             WifiInfo wifiInfo() const;
+            /**
+             * @brief Function button and display action key: leaves the network and stops rejoining, or joins again.
+             *        RAM only, a restart joins; refused while an AP runs or without credentials. Returns true when switched.
+             */
+            bool toggleWifi();
+            bool wifiOff() const { return _wifiOff; }
+            /** @brief toggleWifi() would switch: off now, or a client with credentials and no AP. */
+            bool wifiTogglePossible() const { return _wifiOff || (!_wifiApActive && !_wifiApAutoChannel && !wifiOwnApConfigured() && _wifiSSID[0]); }
             /** @brief RSSI history length: one sample per 10 s while credentials are stored and no own AP is configured. */
             uint8_t wifiRssiHistCount() const { return _wifiRssiCount; }
             /** @brief RSSI history sample i, 0 = oldest; 0 dBm = no connection (also for i out of range). */
@@ -703,6 +716,7 @@ namespace OpenKNX
 #endif
 #ifdef OPENKNX_WIFI_AP
             bool _wifiApChecked = false;
+            bool _wifiOff = false;           // client switched off by key: no join, no rejoin, no prog AP
             bool _wifiApActive = false;
             bool _wifiOwnAp = false;         // AP is the operating mode (ETS), not the setup AP
             bool _wifiApAutoChannel = false; // a scan picks the channel of the own AP

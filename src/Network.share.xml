@@ -91,6 +91,12 @@
                   <Enumeration Text="KNX-IP-Status" Value="11" Id="%ENID%" />
                 </TypeRestriction>
               </ParameterType>
+              <!-- function buttons (OGM-Common page "Funktionstasten"): merged by Name into the common list, ids 10-19 -->
+              <ParameterType Id="%AID%_PT-SBtnFunc" Name="SBtnFunc">
+                <TypeRestriction Base="Value" SizeInBit="8" UIHint="DropDown">
+                  <Enumeration Text="Netzwerk neu starten" Value="11" Id="%ENID%" />
+                </TypeRestriction>
+              </ParameterType>
             </ParameterTypes>
             <Parameters>
               <!-- helper to check against a certain value in the case of a choose -->

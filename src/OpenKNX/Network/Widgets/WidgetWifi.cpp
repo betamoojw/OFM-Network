@@ -24,7 +24,7 @@ namespace
     // Same thresholds as the ETS and the web page
     uint8_t signalLevel(int8_t rssi) { return rssi >= -55 ? 4 : rssi >= -65 ? 3 : rssi >= -75 ? 2 : 1; }
 
-    // Client: card, signal, details, network; offline: card, network; the APs: two pages each.
+    // Client: card, signal, details, network; offline and switched off: card, network; the APs: two pages each.
     uint8_t pageCount(State state) { return state == State::Client ? 4 : 2; }
 
     // Card symbol arcs, 35x21 at (47,3); the dot below them is a filled circle.
@@ -44,6 +44,15 @@ namespace
         d.fillCircle(64, 26, 2, WHITE);
     }
 
+    /** @brief WiFi symbol struck through, with a black margin along the stroke. */
+    void drawWifiOffSymbol(Adafruit_SSD1306 &d)
+    {
+        drawWifiSymbol(d);
+        for (int16_t o = -2; o <= 2; o++)
+            if (o) d.drawLine(44, 1 + o, 86, 29 + o, BLACK);
+        d.drawLine(44, 1, 86, 29, WHITE);
+    }
+
     // AP card symbol: arc ends above the antenna, 12x4 at (64,0); the rest of the arcs lies above the screen.
     const uint8_t kApArcs[] PROGMEM = {0xC0, 0x10, 0x00, 0x00, 0x07, 0x00, 0x18, 0xC0};
 
@@ -55,47 +64,6 @@ namespace
         d.drawFastVLine(70, 3, 11, WHITE); // antenna
         d.drawBitmap(64, 0, kApArcs, 12, 4, WHITE);
         d.fillCircle(70, 5, 1, WHITE);
-    }
-
-    // sin of 0..90 degrees in 2 degree steps, Q14
-    const int16_t kSinQ14[46] PROGMEM = {
-        0,     572,   1143,  1713,  2280,  2845,  3406,  3964,  4516,  5063,  5604,  6138,  6664,  7182,  7692,  8192,
-        8682,  9162,  9630,  10087, 10531, 10963, 11381, 11786, 12176, 12551, 12911, 13255, 13583, 13894, 14189, 14466,
-        14726, 14968, 15191, 15396, 15582, 15749, 15897, 16026, 16135, 16225, 16294, 16344, 16374, 16384,
-    };
-
-    /** @brief sin(deg) in Q14 for deg = 0, 2, ..., 358. */
-    int32_t sinQ14(uint16_t deg)
-    {
-        const uint16_t b = deg % 90;
-        const int32_t v = (int32_t)pgm_read_word(&kSinQ14[(deg / 90) % 2 ? (90 - b) / 2 : b / 2]);
-        return deg >= 180 ? -v : v;
-    }
-
-    /** @brief r * sin(deg) rounded to the nearest pixel, halves away from zero. */
-    int16_t polar(int16_t r, uint16_t deg)
-    {
-        const int32_t v = r * sinQ14(deg);
-        return (int16_t)(v >= 0 ? (v + 8192) >> 14 : -((-v + 8192) >> 14));
-    }
-
-    /**
-     * @brief Countdown ring at (cx,cy): from 12 o'clock clockwise 2 px thick for the part left, dotted every 12 degrees
-     * for the part gone. left <= span, both in the same unit.
-     */
-    void drawRing(Adafruit_SSD1306 &d, int16_t cx, int16_t cy, int16_t r, uint32_t left, uint32_t span)
-    {
-        for (uint16_t a = 0; a < 360; a += 2)
-        {
-            const uint16_t c = (uint16_t)((a + 270) % 360); // y grows downwards: -r cos(a) = r sin(a + 270)
-            if ((uint64_t)a * span <= (uint64_t)360 * left)
-            {
-                d.drawPixel(cx + polar(r, a), cy + polar(r, c), WHITE);
-                d.drawPixel(cx + polar(r - 1, a), cy + polar(r - 1, c), WHITE);
-            }
-            else if (a % 12 == 0)
-                d.drawPixel(cx + polar(r, a), cy + polar(r, c), WHITE);
-        }
     }
 
     // Signal graph: -90..-40 dBm on 0..1000, values on y34..62, baseline y63, newest at x126.
@@ -333,6 +301,15 @@ void WidgetWifi::draw()
             else
                 drawCard(d, info, pages);
             break;
+        case State::Off:
+            if (page == 1)
+                drawNetwork(d, pages, 1);
+            else
+            {
+                Ui::statusCard(d, drawWifiOffSymbol, nullptr, "WiFi off", "restart = on");
+                Ui::pageDots(d, pages, 0);
+            }
+            break;
         default:
             if (page == 1)
                 drawSignal(d, info, pages);
@@ -397,7 +374,7 @@ void WidgetWifi::drawSetupQr(Adafruit_SSD1306 &d, const char *ssid, uint8_t clie
     const uint32_t left = openknxNetwork.wifiApTimeLeftMs(&span);
     if (clients == 0 && left > 0 && span >= left)
     {
-        drawRing(d, 76, 46, 8, left, span);
+        Ui::ring(d, 76, 46, 8, left, span);
         char t[12]; // "10:00" at most; sized for any uint32_t
         const uint32_t s = left / 1000;
         snprintf(t, sizeof(t), "%u:%02u", (unsigned)(s / 60), (unsigned)(s % 60));

@@ -8,6 +8,7 @@
 
     #include "NetworkMenu.h"
     #include "DeviceDisplay.h"
+    #include "Settings/SettingsIds.h"
     #include "OpenKNX/Network/Module.h"
     #include <new>
 
@@ -90,6 +91,10 @@ namespace
         addRow(rows, label, MenuConfig::Readonly).valueProvider = live;
     }
 
+    #ifdef OPENKNX_WIFI_AP
+    void wifiToggleAction() { openknxNetwork.toggleWifi(); }
+    #endif
+
     std::vector<MenuOption> buildMenu()
     {
         const bool dhcp = !openknxNetwork.localUsesStaticIp();
@@ -104,7 +109,7 @@ namespace
     #endif
 
         std::vector<MenuOption> rows;
-        rows.reserve(7);
+        rows.reserve(8);
         if (editable)
         {
             MenuOption &d = addRow(rows, "DHCP", MenuConfig::Checkbox, "net_dhcp"); // the key locks the IP rows to "auto"
@@ -128,6 +133,16 @@ namespace
             apply.confirmText = "Restart to apply?";
             apply.action = applyAction;
         }
+    #ifdef OPENKNX_WIFI_AP
+        // the label follows the state: the submenu is rebuilt on every entry
+        if (openknxNetwork.wifiTogglePossible())
+        {
+            const bool off = openknxNetwork.wifiOff();
+            MenuOption &w = addRow(rows, off ? "WiFi on" : "WiFi off", MenuConfig::Action, "net_wifi_toggle");
+            if (!off) w.confirmText = "Leave WiFi?"; // the network goes with it until the key, menu or a restart
+            w.action = wifiToggleAction;
+        }
+    #endif
         addRow(rows, "Back", MenuConfig::Back);
         return rows;
     }
@@ -142,6 +157,10 @@ bool registerNetworkMenu()
     root.devOnly = true;
     root.sortOrder = 20;
     root.submenuBuilder = buildMenu;
+    #ifdef OPENKNX_WIFI_AP
+    // display action key (Home keys): OFM-Network values 32-35
+    registerHomeKeyAction(32, "WiFi off/on", "WLAN aus/ein", "Toggle", "WiFi", wifiToggleAction, true); // cuts the web page's link
+    #endif
     return openknxDisplayModule.tryRegisterRootItem(root);
 }
 

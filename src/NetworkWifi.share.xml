@@ -101,6 +101,13 @@
                   <Enumeration Text="WiFi-Status" Value="12" Id="%ENID%" />
                 </TypeRestriction>
               </ParameterType>
+              <!-- function buttons: the WiFi entries, merged into the common list -->
+              <ParameterType Id="%AID%_PT-SBtnFunc" Name="SBtnFunc">
+                <TypeRestriction Base="Value" SizeInBit="8" UIHint="DropDown">
+                  <Enumeration Text="WLAN aus/ein umschalten" Value="10" Id="%ENID%" />
+                  <Enumeration Text="WLAN-Setup öffnen (Prog-Taste halten)" Value="12" Id="%ENID%" />
+                </TypeRestriction>
+              </ParameterType>
             </ParameterTypes>
             <Parameters>
               <!-- stored: byte 0 mode, setup AP, band, custom AP name; byte 1 channel (2.4 or 5 GHz view); bytes 2..33 AP name -->

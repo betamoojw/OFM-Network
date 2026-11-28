@@ -14,7 +14,7 @@ Standard: ein.
 
 - **Keine Zugangsdaten:** Das Gerät kennt noch kein WiFi.
 - **Verbindung gescheitert:** Ein noch nicht programmiertes Gerät konnte sich 30 Sekunden nach dem Start nicht verbinden, z. B. wegen eines falschen Passworts. Ist dann 5 Minuten niemand eingewählt, versucht es zwischendurch wieder das eingetragene Netz, etwa wenn der WiFi-Router nach einem Stromausfall später startet.
-- **Prog-Taste:** Ist das Netz weg und wird der Prog-Modus eingeschaltet, öffnet das Gerät das Einrichtungs-WiFi nach etwa 5 Sekunden, auch wenn es programmiert ist. Wird der Prog-Modus vorher wieder ausgeschaltet, unterbleibt es. Ist 10 Minuten niemand eingewählt, schließt es wieder und das Gerät versucht erneut das eingetragene Netz.
+- **Prog-Taste:** Ist das Netz weg und wird der Prog-Modus eingeschaltet, öffnet das Gerät das Einrichtungs-WiFi nach etwa 5 Sekunden, auch wenn es programmiert ist. Wird der Prog-Modus vorher wieder ausgeschaltet, unterbleibt es; ebenso, solange das WiFi ausgeschaltet ist (Funktion *WLAN aus/ein umschalten*). Ist 10 Minuten niemand eingewählt, schließt es wieder und das Gerät versucht erneut das eingetragene Netz.
 - **Konsole:** *net wifi ap* öffnet das Einrichtungs-WiFi sofort, auch bei bestehender Verbindung; die Zugangsdaten bleiben erhalten. Es schließt wie bei der Prog-Taste nach 10 Minuten ohne Einwahl, *net wifi reconnect* schließt es sofort.
 
 Eine Info-LED mit der Funktion *WiFi-Status* oder *Netzwerkstatus* pulsiert, solange das Einrichtungs-WiFi offen ist, und blinkt in den 5 Sekunden davor schnell; eine farbige LED leuchtet dabei blau, eine nicht dimmbare LED leuchtet statt zu pulsieren. Alle Zustände: siehe Hilfe *WiFi*, Abschnitt *LED-Anzeige*.

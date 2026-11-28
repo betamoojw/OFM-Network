@@ -367,6 +367,7 @@ namespace OpenKNX
 #endif
 #ifdef OPENKNX_WIFI_AP
             stopWifiAp(); // the re-init below decides again (loopWifiAp)
+            _wifiOff = false; // the re-init joins (and sets auto reconnect again): a WiFi switched off is on again
 #endif
             _ipShown = false; // let checkIpStatus() rebuild the KNXnet/IP endpoint after the bounce
             _ipStableSince = 0;
@@ -766,6 +767,12 @@ namespace OpenKNX
             _knxIpLedFunc = openknx.ledFunctions.get(OPENKNX_LEDFUNC_KNXIP_STATE);
 #ifdef OPENKNX_WIFI_AP
             _wifiLedFunc = openknx.ledFunctions.get(OPENKNX_LEDFUNC_WIFI_STATE);
+#endif
+            // function buttons: the console paths, with their refusals
+            openknx.buttonFunctions.add(OPENKNX_BTNFUNC_NET_RESTART, [] { openknxNetwork.processCommand("net reset", false); });
+#ifdef OPENKNX_WIFI_AP
+            openknx.buttonFunctions.add(OPENKNX_BTNFUNC_WIFI_TOGGLE, [] { openknxNetwork.toggleWifi(); });
+            openknx.buttonFunctions.add(OPENKNX_BTNFUNC_WIFI_SETUP, [] { openknxNetwork.processCommand("net wifi ap", false); }, true);
 #endif
 
             if (!configured || ParamNET_mDNS)
@@ -1441,7 +1448,7 @@ namespace OpenKNX
             }
     #endif
     #ifdef OPENKNX_WIFI_AP
-            if (_wifiApActive) return; // setup or own AP: the client link is not restarted
+            if (_wifiApActive || _wifiOff) return; // setup or own AP, or switched off: the client link is not restarted
         #ifdef ARDUINO_ARCH_RP2040
             if (_wifiJoinPending) return;
         #endif
@@ -1664,7 +1671,17 @@ namespace OpenKNX
 #endif
 
 #ifdef OPENKNX_WIFI_AP
-            if (_wifiProgPendingSince != 0 || (_wifiApActive && !_wifiOwnAp))
+            if (_wifiOff)
+            {
+                // WiFi switched off by key: one flash every 3 s, as on "WiFi-Status"
+                if (_ipLedState != 7)
+                {
+                    _ipLedFunc->color(OpenKNX::Led::Color::White);
+                    _ipLedFunc->flash(1, 3000);
+                    _ipLedState = 7;
+                }
+            }
+            else if (_wifiProgPendingSince != 0 || (_wifiApActive && !_wifiOwnAp))
             {
                 // setup AP: blue pulsing; prog button pressed, setup AP about to start: blue fast blinking
                 const uint8_t state = _wifiProgPendingSince != 0 ? 6 : 5;
@@ -2448,6 +2465,14 @@ namespace OpenKNX
                 openWifiSetupAp();
                 return true;
             }
+            else if (cmd == "net wifi off" || cmd == "net wifi on")
+            {
+                if ((cmd == "net wifi off") != _wifiOff)
+                    toggleWifi();
+                else
+                    logInfoP("WiFi is %s already", _wifiOff ? "off" : "on");
+                return true;
+            }
 #endif
             else if (cmd.compare(0, 4, "wifi") == 0 && cmd.length() > 6) // former name of "net wifi set", still accepted
             {
@@ -2649,6 +2674,7 @@ namespace OpenKNX
             openknx.console.printHelpLine("net wifi", "WiFi state: network, signal, channel, address, reconnects");
             openknx.console.printHelpLine("net wifi reconnect", "Join the configured WiFi network now; closes an open setup AP");
             openknx.console.printHelpLine("net wifi ap", "Open the setup AP now, credentials kept (drops a live link)");
+            openknx.console.printHelpLine("net wifi off|on", "Leave the WiFi network and stop rejoining, or join again (until restart)");
 #endif
 #ifdef KNX_IP_WIFI
             openknx.console.printHelpLine("net wifi set SSID PSK", "Set SSID and PSK; any char not in the SSID may replace the space");

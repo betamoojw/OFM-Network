@@ -512,7 +512,7 @@ namespace OpenKNX
                 _wifiApChecked = true;
                 return;
             }
-            if (millis() - _wifiApSince < WIFI_AP_FALLBACK_MS) return;
+            if (_wifiOff || millis() - _wifiApSince < WIFI_AP_FALLBACK_MS) return; // switched off by key: no fallback AP
             _wifiApChecked = true;
             logInfoP("WiFi: no link to \"%s\", setup AP", _wifiSSID);
             startWifiAp();
@@ -781,7 +781,7 @@ namespace OpenKNX
             const bool prog = knx.progMode();
             const bool switchedOn = prog && !_wifiProgWasOn;
             _wifiProgWasOn = prog;
-            if (_wifiApActive || up || !prog || _wifiApAutoChannel || wifiOwnApConfigured()
+            if (_wifiOff || _wifiApActive || up || !prog || _wifiApAutoChannel || wifiOwnApConfigured()
 #ifdef ParamNETW_SetupAp
                 || (knx.configured() && !ParamNETW_SetupAp)
 #endif
@@ -818,7 +818,7 @@ namespace OpenKNX
         {
             if (_wifiSSID[0] == 0 || wifiOwnApConfigured()) return;
             const uint32_t now = millis();
-            if (_wifiApActive || _wifiApAutoChannel)
+            if (_wifiOff || _wifiApActive || _wifiApAutoChannel)
             {
                 up = false; // the AP is the link: a gap in the client history, no rejoin
                 _wifiRetryAt = now;
@@ -850,6 +850,7 @@ namespace OpenKNX
                 _wifiRssiHead = (_wifiRssiHead + 1) % WIFI_HIST_LEN;
                 if (_wifiRssiCount < WIFI_HIST_LEN) _wifiRssiCount++;
             }
+            if (_wifiOff) return; // switched off by key: the history gets gaps, nothing rejoins
             if (up)
             {
                 _wifiRetryAt = now;
@@ -941,7 +942,9 @@ namespace OpenKNX
             if (_wifiLedFunc == nullptr || !_wifiLedFunc->active()) return;
 
             uint8_t state;
-            if (_wifiProgPendingSince != 0)
+            if (_wifiOff)
+                state = 9;
+            else if (_wifiProgPendingSince != 0)
                 state = 7;
             else if (_wifiApActive || _wifiApAutoChannel)
                 state = (_wifiOwnAp || _wifiApAutoChannel) ? 8 : 6; // the own AP's channel scan counts as own AP
@@ -987,6 +990,10 @@ namespace OpenKNX
                     _wifiLedFunc->color(Color::Blue);
                     _wifiLedFunc->blinking(200);
                     break;
+                case 9: // switched off by key
+                    _wifiLedFunc->color(Color::White);
+                    _wifiLedFunc->flash(1, 3000);
+                    break;
                 default: // own AP
                     _wifiLedFunc->color(Color::Cyan);
                     _wifiLedFunc->on();
@@ -1007,8 +1014,8 @@ namespace OpenKNX
                 on = !_wifiBoardLed;
             else if (_wifiApActive)
                 on = 1;
-            else if (_wifiSSID[0] == 0 || wifiOwnApConfigured())
-                on = 0; // no credentials, or the own AP did not start (no password)
+            else if (_wifiOff || _wifiSSID[0] == 0 || wifiOwnApConfigured())
+                on = 0; // switched off by key, no credentials, or the own AP did not start (no password)
             else
                 on = up ? 1 : !_wifiBoardLed;
             if (on == _wifiBoardLed) return;
@@ -1046,6 +1053,9 @@ namespace OpenKNX
                     logInfoP("State:     own AP \"%s\", %s, channel %u, %u client(s), %s", info.ssid, wifiSecurityText(info.security), (unsigned)info.channel,
                              (unsigned)info.clients, localIP().toString().c_str());
                     showClients();
+                    break;
+                case WifiState::Off:
+                    logInfoP("State:     off by key (\"%s\"), 'net wifi on' or a restart joins again", info.ssid);
                     break;
                 case WifiState::Offline:
                     if (info.ssid[0] && netDowntimeSec())
@@ -1091,6 +1101,11 @@ namespace OpenKNX
                 logErrorP("WiFi: no credentials");
                 return;
             }
+            if (_wifiOff)
+            {
+                toggleWifi(); // a reconnect asks for the link: same as switching it on
+                return;
+            }
             if (_wifiOwnAp || wifiOwnApConfigured())
             {
                 logErrorP("WiFi: AP active, no client");
@@ -1130,6 +1145,55 @@ namespace OpenKNX
 #endif
         }
 
+        bool Module::toggleWifi()
+        {
+            if (_wifiOff)
+            {
+                if (_wifiScanRunning)
+                {
+                    logInfoP("WiFi on refused: scan running, try again");
+    #ifdef DEVICE_DISPLAY_MODULE
+                    openknxDisplayModule.toast(ToastLevel::Warn, ::OpenKNX::Ui::kRowWifi, "WiFi on refused", "scan running");
+    #endif
+                    return false;
+                }
+                _wifiOff = false;
+                _wifiApSince = millis(); // an unconfigured device waits the fallback time again before its setup AP
+                logInfoP("WiFi: on by key, joining \"%s\"", _wifiSSID);
+    #ifdef ARDUINO_ARCH_ESP32
+                WiFi.setAutoReconnect(true); // as initIp() sets it
+    #endif
+                beginWifiClient();
+    #ifdef DEVICE_DISPLAY_MODULE
+                openknxDisplayModule.toast(ToastLevel::Info, ::OpenKNX::Ui::kRowWifi, "WiFi on", _wifiSSID);
+    #endif
+                return true;
+            }
+            if (!wifiTogglePossible())
+            {
+                const char *why = _wifiSSID[0] == 0 ? "no credentials" : "AP mode";
+                logInfoP("WiFi off refused: %s", why);
+    #ifdef DEVICE_DISPLAY_MODULE
+                openknxDisplayModule.toast(ToastLevel::Warn, ::OpenKNX::Ui::kRowWifi, "WiFi off refused", why);
+    #endif
+                return false;
+            }
+            _wifiOff = true;
+            _wifiProgPendingSince = 0;
+    #ifdef ARDUINO_ARCH_RP2040
+            _wifiJoinPending = false;
+            cyw43_wifi_leave(&cyw43_state, CYW43_ITF_STA);
+    #else
+            WiFi.setAutoReconnect(false); // a failure event still in flight must not start the core's reconnect
+            WiFi.disconnect(false);       // leaves (reason ASSOC_LEAVE); the driver stays, with its country code
+    #endif
+            logInfoP("WiFi: off by key, a restart or the key joins again");
+    #ifdef DEVICE_DISPLAY_MODULE
+            openknxDisplayModule.toast(ToastLevel::Info, ::OpenKNX::Ui::kRowWifi, "WiFi off", "restart = on");
+    #endif
+            return true;
+        }
+
         /**
          * @brief Console 'net wifi ap': opens the setup AP now, credentials kept. Closes like the prog button's
          *        after 10 min without a station, 'net wifi reconnect' earlier. Drops a live client link.
@@ -1155,6 +1219,13 @@ namespace OpenKNX
             }
             if (_currentLinkState) logInfoP("WiFi: leaving \"%s\" for setup AP", _wifiSSID);
             _wifiProgPendingSince = 0;
+            if (_wifiOff)
+            {
+                _wifiOff = false; // the setup AP needs the radio
+    #ifdef ARDUINO_ARCH_ESP32
+                WiFi.setAutoReconnect(true); // the client after the AP reconnects as usual
+    #endif
+            }
 #ifdef DEVICE_DISPLAY_MODULE
             _wifiApAsked = true;
 #endif
@@ -1201,6 +1272,8 @@ namespace OpenKNX
                 info.security = _wifiOwnAp ? _wifiApSecurity : 0;
                 if (!_wifiOwnAp) info.channel = 0;
             }
+            else if (_wifiOff)
+                info.state = WifiState::Off;
             else if (_currentLinkState)
                 info.state = WifiState::Client;
             return info;
@@ -1406,7 +1479,7 @@ namespace OpenKNX
 #ifdef OPENKNX_PING
                 _wifiPingPolledAt = millis() | 1; // keeps the gateway ping running while the page is open
 #endif
-                static const char *const states[] = {"offline", "client", "setup", "own"};
+                static const char *const states[] = {"offline", "client", "setup", "own", "off"}; // index: WifiState
                 const WifiInfo info = wifiInfo();
                 std::string j;
                 j.reserve(1152);
