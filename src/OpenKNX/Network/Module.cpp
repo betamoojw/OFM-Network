@@ -1683,7 +1683,7 @@ namespace OpenKNX
             }
             else if (_wifiProgPendingSince != 0 || (_wifiApActive && !_wifiOwnAp))
             {
-                // setup AP: blue pulsing; prog button pressed, setup AP about to start: blue fast blinking
+                // setup AP: blue pulsing, a single colour LED two flashes every 3 s; prog button pressed, setup AP about to start: blue fast blinking
                 const uint8_t state = _wifiProgPendingSince != 0 ? 6 : 5;
                 if (_ipLedState != state)
                 {
@@ -1691,7 +1691,10 @@ namespace OpenKNX
                     if (state == 6)
                         _ipLedFunc->blinking(200);
                     else
-                        _ipLedFunc->pulsing(1000); // 2 s cycle
+                    {
+                        _ipLedFunc->pulsing(1000, OpenKNX::Led::Capability::COLOR); // 2 s cycle
+                        _ipLedFunc->flash(2, 3000, OpenKNX::Led::Capability::MONOCHROME);
+                    }
                     _ipLedState = state;
                 }
             }

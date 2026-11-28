@@ -982,9 +982,10 @@ namespace OpenKNX
                     _wifiLedFunc->on(Capability::COLOR);
                     _wifiLedFunc->off(Capability::MONOCHROME);
                     break;
-                case 6: // setup AP open
+                case 6: // setup AP open; a single colour LED cannot show the colour and a non-dimmable one not the pulse: two flashes
                     _wifiLedFunc->color(Color::Blue);
-                    _wifiLedFunc->pulsing(1000); // 2 s cycle; a non-dimmable LED stays on
+                    _wifiLedFunc->pulsing(1000, Capability::COLOR); // 2 s cycle
+                    _wifiLedFunc->flash(2, 3000, Capability::MONOCHROME);
                     break;
                 case 7: // prog mode without a link: setup AP in 5 s
                     _wifiLedFunc->color(Color::Blue);
