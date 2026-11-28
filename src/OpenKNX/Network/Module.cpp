@@ -811,6 +811,7 @@ namespace OpenKNX
             ArduinoOTA.setRebootOnSuccess(false);
             ArduinoOTA.onStart([&]() {
                 _otaActive = true; // display OTA overlay takes over (SYSTEM priority)
+                openknx.watchdog.keepSafeStart(); // a safe start must not restart by itself into the update
 #ifdef OPENKNX_OTA_EXCLUSIVE
                 openknx.common.setOtaActive(true); // all other loops stay silent until onEnd/onError
 #endif
