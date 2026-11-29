@@ -1,11 +1,11 @@
 # Changes
 
-## ec/v0.10.0-beta.1: not released
+## ec/v1.0.0-rc.1 - 2026-11-29
 
 * New (function buttons): WLAN off/on (10, not stored, a restart turns WLAN on), restart network (11), open the WLAN setup (12, needs the Prog button held)
 * New (display): action key „WiFi off/on“; the WiFi widget shows „WiFi off“
 * Fix (LEDs „WiFi-Status“ and „Netzwerkstatus“): on a non-dimmable single-colour LED the open setup AP showed steady on, the same as connected; a single-colour LED shows two flashes every 3 s now
-* Change: module version 0.10 because the ETS content changed (function button list, WLAN help)
+* Change: module version 1.0 (from 0.9); the ETS content changed (function button list, WLAN help)
 
 * Fix (group monitor, MQTT): a cut-short telegram or a raw carrier (a poll telegram) is neither shown nor published; it holds fewer octets than its length octet announces, and both read `size()`. Only with a TPUart that flags them (`TP_FRAME_FLAG_TRUNCATED`)
 
